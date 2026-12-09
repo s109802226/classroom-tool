@@ -98,9 +98,9 @@
             <div>
                 <h1 class="text-2xl md:text-3xl font-black text-slate-900 tracking-wide flex items-center gap-2">
                     智慧班級經營互動板
-                    <span class="text-xs bg-rose-500 text-white font-bold px-2.5 py-1 rounded-full border border-slate-800 shadow-xs">可愛版 v3.5</span>
+                    <span class="text-xs bg-rose-500 text-white font-bold px-2.5 py-1 rounded-full border border-slate-800 shadow-xs">可愛版 v3.6</span>
                 </h1>
-                <p class="text-xs md:text-sm font-bold text-slate-700">快樂學習・秩序管理・雲端同步・點數累積</p>
+                <p class="text-xs md:text-sm font-bold text-slate-700">快樂學習・秩序管理・作業繳交・雲端同步・點數累積</p>
             </div>
         </div>
 
@@ -411,6 +411,124 @@
             </div>
         </div>
 
+        <!-- 1.4 DAILY HOMEWORK SUBMISSION TRACKER -->
+        <div class="layout-block" :style="{ order: blockOrder('homework') }">
+            <div x-show="layoutEdit" class="flex items-center justify-between mb-2 bg-amber-100 border-2 border-amber-400 rounded-xl px-3 py-1">
+                <span class="text-xs font-black text-amber-900">↕️ 每日作業繳交登記</span>
+                <div class="flex gap-1">
+                    <button @click="moveBlock('homework', -1)" class="btn-cute bg-white border-2 border-slate-800 rounded-lg px-2 py-0.5 text-xs font-black">⬆ 上移</button>
+                    <button @click="moveBlock('homework', 1)" class="btn-cute bg-white border-2 border-slate-800 rounded-lg px-2 py-0.5 text-xs font-black">⬇ 下移</button>
+                </div>
+            </div>
+            <div class="bg-white rounded-3xl p-4 md:p-5 shadow-cute border-4 border-slate-800">
+                <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-2xl">📚</span>
+                        <h2 class="text-xl font-bold text-slate-800">每日作業繳交登記區</h2>
+                        <span class="text-xs bg-pink-100 text-pink-800 font-bold px-2.5 py-0.5 rounded-full border border-pink-300" x-text="'日期：' + todayDateKey"></span>
+                        <span class="text-xs bg-emerald-100 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full border border-emerald-300" x-text="'已交 ' + homeworkStats.submitted + ' / 未交 ' + homeworkStats.missing"></span>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button x-show="!readOnly" x-cloak @click="markAllHomework()" class="btn-cute text-xs font-extrabold bg-emerald-400 hover:bg-emerald-300 text-slate-900 border-2 border-slate-800 px-3 py-1.5 rounded-xl shadow-xs">
+                            ✅ 一鍵全班已交
+                        </button>
+                        <button x-show="!readOnly" x-cloak @click="resetHomework()" class="btn-cute text-xs font-extrabold bg-slate-200 hover:bg-slate-100 text-slate-800 border-2 border-slate-800 px-3 py-1.5 rounded-xl shadow-xs">
+                            🔄 重設今日作業
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 今日作業名稱 -->
+                <div class="flex flex-wrap items-center gap-2 bg-amber-50 border-2 border-slate-800 rounded-2xl px-3 py-2 mb-3">
+                    <span class="text-xs font-black text-amber-900 whitespace-nowrap">📝 今日作業：</span>
+                    <input type="text" x-model="homeworkTitle" :disabled="readOnly" @change="saveLocalState()"
+                           placeholder="例如：國語習作第 24～25 頁"
+                           class="flex-1 min-w-[200px] bg-white border-2 border-slate-800 rounded-xl px-3 py-1.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-300 disabled:bg-amber-50 disabled:text-slate-600">
+                    <span class="text-[11px] font-bold text-amber-800" x-show="readOnly">（觀看模式）</span>
+                </div>
+
+                <!-- 已交 / 未交 名單 -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                    <div class="bg-emerald-50 border-2 border-emerald-800 rounded-2xl p-2.5">
+                        <div class="text-xs font-black text-emerald-900 mb-1.5">✅ 已繳交名單（<span x-text="homeworkStats.submitted"></span> 人）</div>
+                        <div class="flex flex-wrap gap-1.5 min-h-[26px]">
+                            <template x-for="name in submittedNames" :key="'hw-ok-'+name">
+                                <span class="text-xs font-black bg-emerald-300 text-emerald-950 border border-emerald-800 rounded-lg px-2 py-0.5" x-text="name"></span>
+                            </template>
+                            <span x-show="submittedNames.length === 0" class="text-[11px] font-bold text-emerald-700/70">還沒有人繳交</span>
+                        </div>
+                    </div>
+                    <div class="bg-rose-50 border-2 border-rose-800 rounded-2xl p-2.5">
+                        <div class="text-xs font-black text-rose-900 mb-1.5">❌ 未繳交名單（<span x-text="homeworkStats.missing"></span> 人）</div>
+                        <div class="flex flex-wrap gap-1.5 min-h-[26px]">
+                            <template x-for="name in missingNames" :key="'hw-no-'+name">
+                                <span class="text-xs font-black bg-rose-300 text-rose-950 border border-rose-800 rounded-lg px-2 py-0.5" x-text="name"></span>
+                            </template>
+                            <span x-show="missingNames.length === 0" class="text-[11px] font-bold text-rose-700/70">太棒了！大家都交齊了 🎉</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 學生作業繳交按鈕 -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <template x-for="(student, idx) in students" :key="'homework-'+idx">
+                        <div class="border-3 border-slate-800 rounded-2xl p-3 flex flex-col gap-2 transition-all"
+                             :class="student.homeworkDone ? 'bg-emerald-50 border-emerald-800' : 'bg-rose-50 border-rose-800'">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-6 h-6 rounded-full bg-pink-300 text-pink-950 border border-slate-800 font-bold text-xs flex items-center justify-center" x-text="idx + 1"></span>
+                                    <span class="font-extrabold text-base text-slate-800" x-text="student.name || ('學生 ' + (idx+1))"></span>
+                                </div>
+                                <span class="text-[11px] font-mono font-bold text-slate-500" x-text="student.homeworkDone ? ('⏱️ ' + (student.homeworkTime || '')) : ''"></span>
+                            </div>
+                            <button @click="toggleHomework(idx)"
+                                    class="btn-cute w-full py-2 rounded-xl border-2 border-slate-800 font-black text-sm shadow-xs"
+                                    :class="student.homeworkDone ? 'bg-emerald-400 hover:bg-emerald-300 text-emerald-950' : 'bg-rose-400 hover:bg-rose-300 text-rose-950'">
+                                <span x-text="student.homeworkDone ? '✅ 已繳交' : '❌ 未繳交'"></span>
+                            </button>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- 每日作業紀錄（雲端保存） -->
+                <div class="mt-4 border-t-2 border-dashed border-slate-300 pt-3">
+                    <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+                        <h3 class="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                            <span>📅</span> 每日作業紀錄（雲端保存）
+                            <span class="text-[11px] font-bold text-slate-500" x-text="'共 ' + homeworkLogs.length + ' 天'"></span>
+                        </h3>
+                        <button @click="refreshFromCloud()" class="btn-cute bg-slate-100 hover:bg-slate-200 border-2 border-slate-800 px-2.5 py-1 rounded-lg text-[11px] font-black shadow-xs">
+                            🔄 重新載入紀錄
+                        </button>
+                    </div>
+                    <div class="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                        <template x-if="homeworkLogs.length === 0">
+                            <div class="text-xs font-bold text-slate-400 bg-slate-50 border border-slate-200 p-3 rounded-xl">
+                                還沒有作業紀錄。老師登記後會自動保存，並顯示在這裡。
+                            </div>
+                        </template>
+                        <template x-for="log in homeworkLogs" :key="'hwlog-'+log.log_date">
+                            <details class="bg-white border-2 border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-700">
+                                <summary class="cursor-pointer flex items-center justify-between gap-2">
+                                    <span class="flex items-center gap-1.5 flex-wrap">
+                                        <span x-text="'📅 ' + log.log_date"></span>
+                                        <span class="text-[10px] px-1.5 py-0.5 rounded-full border"
+                                              :class="hwLogInfo(log).missingCount === 0 ? 'bg-emerald-100 text-emerald-900 border-emerald-300' : 'bg-rose-100 text-rose-900 border-rose-300'"
+                                              x-text="'已交 ' + hwLogInfo(log).submittedCount + ' / 未交 ' + hwLogInfo(log).missingCount"></span>
+                                    </span>
+                                    <span class="text-[11px] text-slate-500 truncate max-w-[45%]" x-text="hwLogInfo(log).title || '（未填作業名稱）'"></span>
+                                </summary>
+                                <div class="mt-1.5 pt-1.5 border-t border-slate-200 space-y-1 text-[11px]">
+                                    <div class="text-rose-700" x-text="'❌ 未繳交：' + (hwLogInfo(log).missingNames.join('、') || '無 🎉')"></div>
+                                    <div class="text-emerald-700" x-text="'✅ 已繳交：' + (hwLogInfo(log).submittedNames.join('、') || '無')"></div>
+                                </div>
+                            </details>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- 2.1 MULTI-FUNCTIONAL WHITEBOARD AREA -->
         <div class="layout-block" :style="{ order: blockOrder('whiteboard') }">
             <div x-show="layoutEdit" class="flex items-center justify-between mb-2 bg-amber-100 border-2 border-amber-400 rounded-xl px-3 py-1">
@@ -676,6 +794,9 @@
                 <div class="bg-slate-50 border-2 border-slate-800 p-3 rounded-xl space-y-1 text-xs font-bold text-slate-700">
                     <div>日期：<span x-text="todayDateKey"></span></div>
                     <div>出席概況：<span x-text="'到校 ' + attendanceStats.present + ' 人 / 缺席 ' + attendanceStats.absent + ' 人'"></span></div>
+                    <div>今日作業：<span x-text="homeworkTitle || '（尚未填寫）'"></span></div>
+                    <div>作業繳交：<span x-text="'已交 ' + homeworkStats.submitted + ' 人 / 未交 ' + homeworkStats.missing + ' 人'"></span></div>
+                    <div>未繳交名單：<span class="text-rose-700" x-text="missingNames.join('、') || '無 🎉'"></span></div>
                     <div>學生打卡紀錄：</div>
                     <ul class="list-disc list-inside pl-2 space-y-1 font-mono">
                         <template x-for="s in students" :key="s.name">
@@ -683,6 +804,7 @@
                                 <span x-text="s.name"></span>: 
                                 打掃 <span x-text="s.cleanDone ? ('✓ ('+s.cleanTime+')') : '未打卡'"></span> / 
                                 刷牙 <span x-text="s.brushDone ? ('✓ ('+s.brushTime+')') : '未打卡'"></span> |
+                                作業 <span x-text="s.homeworkDone ? ('✓ 已交'+(s.homeworkTime ? ' ('+s.homeworkTime+')' : '')) : '✗ 未交'"></span> |
                                 今日點數: <span x-text="s.points || 0"></span>
                             </li>
                         </template>
@@ -705,11 +827,11 @@
                         <details class="bg-white border-2 border-slate-200 rounded-xl p-2 text-xs font-bold text-slate-700">
                             <summary class="cursor-pointer flex items-center justify-between">
                                 <span x-text="'📅 ' + log.log_date"></span>
-                                <span class="text-[11px] font-mono" x-text="(log.data?.presentCount || 0) + ' 人到校 / 總點數 ' + (log.data?.totalPoints || 0)"></span>
+                                <span class="text-[11px] font-mono" x-text="(log.data?.presentCount || 0) + ' 人到校 / 總點數 ' + (log.data?.totalPoints || 0) + (log.data?.homeworkMissingCount !== undefined ? (' / 作業未交 ' + log.data.homeworkMissingCount) : '')"></span>
                             </summary>
                             <div class="mt-2 border-t pt-2 space-y-1 font-mono">
                                 <template x-for="s in (log.data?.students || [])" :key="log.log_date + s.name">
-                                    <div x-text="s.name + '：' + (s.present ? '到校 ' + (s.presentTime||'') : '缺席') + '｜打掃 ' + (s.cleanDone ? '✓' : '✗') + '｜刷牙 ' + (s.brushDone ? '✓' : '✗') + '｜今日 ' + (s.points || 0) + ' 分｜總計 ' + (s.totalPoints || 0) + ' 分'"></div>
+                                    <div x-text="s.name + '：' + (s.present ? '到校 ' + (s.presentTime||'') : '缺席') + '｜打掃 ' + (s.cleanDone ? '✓' : '✗') + '｜刷牙 ' + (s.brushDone ? '✓' : '✗') + '｜作業 ' + (s.homeworkDone === undefined ? '未記錄' : (s.homeworkDone ? '✓已交' : '✗未交')) + '｜今日 ' + (s.points || 0) + ' 分｜總計 ' + (s.totalPoints || 0) + ' 分'"></div>
                                 </template>
                             </div>
                         </details>
@@ -756,12 +878,15 @@
 
                 // 版面配置與嵌入區塊（可自由調整位置）
                 layoutEdit: false,
-                layout: ['links', 'attendance', 'points', 'checkin', 'whiteboard', 'sidebar'],
+                layout: ['links', 'attendance', 'points', 'checkin', 'homework', 'whiteboard', 'sidebar'],
                 embeds: [],
                 showEmbedForm: false,
                 embedTitle: '',
                 embedUrl: '',
                 embedHeight: 360,
+
+                // 每日作業繳交登記
+                homeworkTitle: '',
 
                 // Reorderable layout mode
                 reorderMode: false,
@@ -775,9 +900,9 @@
 
                 // Students State (3 students)
                 students: [
-                    { name: '小明', present: true, presentTime: '', cleanDone: false, cleanTime: '', brushDone: false, brushTime: '', points: 0, cloudPoints: 0, totalPoints: 0 },
-                    { name: '小華', present: true, presentTime: '', cleanDone: false, cleanTime: '', brushDone: false, brushTime: '', points: 0, cloudPoints: 0, totalPoints: 0 },
-                    { name: '小美', present: true, presentTime: '', cleanDone: false, cleanTime: '', brushDone: false, brushTime: '', points: 0, cloudPoints: 0, totalPoints: 0 }
+                    { name: '小明', present: true, presentTime: '', cleanDone: false, cleanTime: '', brushDone: false, brushTime: '', homeworkDone: false, homeworkTime: '', points: 0, cloudPoints: 0, totalPoints: 0 },
+                    { name: '小華', present: true, presentTime: '', cleanDone: false, cleanTime: '', brushDone: false, brushTime: '', homeworkDone: false, homeworkTime: '', points: 0, cloudPoints: 0, totalPoints: 0 },
+                    { name: '小美', present: true, presentTime: '', cleanDone: false, cleanTime: '', brushDone: false, brushTime: '', homeworkDone: false, homeworkTime: '', points: 0, cloudPoints: 0, totalPoints: 0 }
                 ],
 
                 // Attendance stats computed property
@@ -786,6 +911,44 @@
                     return {
                         present: present,
                         absent: this.students.length - present
+                    };
+                },
+
+                // Homework stats & helper lists
+                get homeworkStats() {
+                    const submitted = this.students.filter(s => s.homeworkDone).length;
+                    return {
+                        submitted: submitted,
+                        missing: this.students.length - submitted
+                    };
+                },
+
+                get submittedNames() {
+                    return this.students.filter(s => s.homeworkDone).map(s => s.name || '未命名');
+                },
+
+                get missingNames() {
+                    return this.students.filter(s => !s.homeworkDone).map(s => s.name || '未命名');
+                },
+
+                // 只顯示有作業紀錄的日期（舊資料沒有作業欄位 → 略過）
+                get homeworkLogs() {
+                    return (this.cloudLogs || []).filter(log => this.hwLogInfo(log).hasData);
+                },
+
+                hwLogInfo(log) {
+                    const d = (log && log.data) || {};
+                    const list = Array.isArray(d.students) ? d.students : [];
+                    const hasData = d.homeworkSubmittedCount !== undefined || list.some(s => s && s.homeworkDone !== undefined);
+                    const submitted = list.filter(s => s && s.homeworkDone);
+                    const missing = list.filter(s => s && !s.homeworkDone);
+                    return {
+                        hasData,
+                        title: d.homeworkTitle || '',
+                        submittedCount: submitted.length,
+                        missingCount: missing.length,
+                        submittedNames: submitted.map(s => s.name || '未命名'),
+                        missingNames: missing.map(s => s.name || '未命名'),
                     };
                 },
 
@@ -883,8 +1046,20 @@
                 updateClock() {
                     const now = new Date();
                     this.todayDateStr = now.toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
-                    this.todayDateKey = now.toISOString().split('T')[0];
+                    this.todayDateKey = this.localDateKey(now);
                     this.currentTimeStr = now.toLocaleTimeString('zh-TW', { hour12: false });
+                },
+
+                // 以台灣時間取得 YYYY-MM-DD（避免 UTC 造成跨日紀錄錯誤）
+                localDateKey(d = new Date()) {
+                    try {
+                        return new Intl.DateTimeFormat('en-CA', {
+                            timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'
+                        }).format(d);
+                    } catch (e) {
+                        const t = new Date(d.getTime() + 8 * 60 * 60 * 1000);
+                        return t.toISOString().split('T')[0];
+                    }
                 },
 
                 // Attendance & Points Handlers
@@ -940,22 +1115,30 @@
 
                 // ── 版面配置與嵌入區塊 ──
                 defaultLayout() {
-                    return ['links', 'attendance', 'points', 'checkin', 'whiteboard', 'sidebar'];
+                    return ['links', 'attendance', 'points', 'checkin', 'homework', 'whiteboard', 'sidebar'];
                 },
 
                 normalizeLayout() {
                     const core = this.defaultLayout();
                     let lay = Array.isArray(this.layout) ? this.layout.filter(Boolean) : [];
-                    // 補齊缺少的核心區塊
-                    core.forEach(id => { if (!lay.includes(id)) lay.push(id); });
+                    // 移除已不存在的嵌入區塊
+                    const validEmbeds = new Set((this.embeds || []).map(e => 'embed_' + e.id));
+                    lay = lay.filter(id => !id.startsWith('embed_') || validEmbeds.has(id));
+                    // 補齊缺少的核心區塊（插在預設順序中前一個區塊的後面）
+                    core.forEach((id, ci) => {
+                        if (lay.includes(id)) return;
+                        let pos = 0;
+                        for (let k = ci - 1; k >= 0; k--) {
+                            const prevIdx = lay.indexOf(core[k]);
+                            if (prevIdx !== -1) { pos = prevIdx + 1; break; }
+                        }
+                        lay.splice(pos, 0, id);
+                    });
                     // 加入尚未在 layout 中的嵌入區塊
                     (this.embeds || []).forEach(e => {
                         const key = 'embed_' + e.id;
                         if (!lay.includes(key)) lay.push(key);
                     });
-                    // 移除已不存在的嵌入區塊
-                    const validEmbeds = new Set((this.embeds || []).map(e => 'embed_' + e.id));
-                    lay = lay.filter(id => !id.startsWith('embed_') || validEmbeds.has(id));
                     this.layout = lay;
                 },
 
@@ -1067,6 +1250,38 @@
                         s.cleanTime = '';
                         s.brushDone = false;
                         s.brushTime = '';
+                    });
+                    this.saveLocalState();
+                },
+
+                // ── 每日作業繳交 ──
+                toggleHomework(idx) {
+                    if (this.guardEdit()) return;
+                    const nowTime = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+                    const s = this.students[idx];
+                    s.homeworkDone = !s.homeworkDone;
+                    s.homeworkTime = s.homeworkDone ? nowTime : '';
+                    this.playChimeSound();
+                    this.saveLocalState();
+                },
+
+                markAllHomework() {
+                    if (this.guardEdit()) return;
+                    const nowTime = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+                    this.students.forEach(s => {
+                        s.homeworkDone = true;
+                        s.homeworkTime = nowTime;
+                    });
+                    this.playHappySound();
+                    this.saveLocalState();
+                },
+
+                resetHomework() {
+                    if (this.guardEdit()) return;
+                    if (!confirm('確定要重設今天的作業繳交紀錄嗎？（只會清除今天，過去的每日紀錄仍會保留）')) return;
+                    this.students.forEach(s => {
+                        s.homeworkDone = false;
+                        s.homeworkTime = '';
                     });
                     this.saveLocalState();
                 },
@@ -1217,12 +1432,15 @@
                     const d = row.data || {};
                     if (d.students && Array.isArray(d.students) && d.students.length) {
                         this.students = d.students.map(s => ({
-                            presentTime: '', cleanTime: '', brushTime: '',
-                            present: false, cleanDone: false, brushDone: false,
+                            presentTime: '', cleanTime: '', brushTime: '', homeworkTime: '',
+                            present: false, cleanDone: false, brushDone: false, homeworkDone: false,
                             points: 0, cloudPoints: 0, totalPoints: 0,
                             ...s,
                         }));
                         this.students.forEach(s => { s.cloudPoints = Math.max(0, (s.totalPoints || 0) - (s.points || 0)); });
+                    }
+                    if (d.homeworkTitle !== undefined) {
+                        this.homeworkTitle = d.homeworkTitle || '';
                     }
                     if (d.wbContent !== undefined) {
                         const wb = document.getElementById('whiteboard');
@@ -1248,14 +1466,21 @@
                     this.normalizeLayout();
                     if (d.logDate && d.logDate !== this.todayDateKey) {
                         // 雲端記錄的是舊的一天 → 今天尚未開始
-                        this.students.forEach(s => { s.points = 0; s.cloudPoints = s.totalPoints || 0; });
+                        this.students.forEach(s => {
+                            s.points = 0;
+                            s.cloudPoints = s.totalPoints || 0;
+                            s.homeworkDone = false;
+                            s.homeworkTime = '';
+                        });
                     }
                     localStorage.setItem('classroom_app_state', JSON.stringify({
                         students: this.students,
+                        homeworkTitle: this.homeworkTitle,
                         wbContent: d.wbContent || '',
                         links: this.links,
                         embeds: this.embeds,
                         layout: this.layout,
+                        logDate: this.todayDateKey,
                     }));
                 },
 
@@ -1270,10 +1495,14 @@
                         presentCount: this.attendanceStats.present,
                         absentCount: this.attendanceStats.absent,
                         totalPoints: this.students.reduce((a, s) => a + (s.totalPoints || 0), 0),
+                        homeworkTitle: this.homeworkTitle || '',
+                        homeworkSubmittedCount: this.homeworkStats.submitted,
+                        homeworkMissingCount: this.homeworkStats.missing,
                         students: this.students.map(s => ({
                             name: s.name, present: s.present, presentTime: s.presentTime,
                             cleanDone: s.cleanDone, cleanTime: s.cleanTime,
                             brushDone: s.brushDone, brushTime: s.brushTime,
+                            homeworkDone: !!s.homeworkDone, homeworkTime: s.homeworkTime || '',
                             points: s.points || 0, totalPoints: s.totalPoints || 0,
                         })),
                         wbSummary: (document.getElementById('whiteboard')?.innerText || '').replace(/\s+/g, ' ').slice(0, 300),
@@ -1289,6 +1518,7 @@
                             owner_id: this.ownerId,
                             data: {
                                 students: this.students,
+                                homeworkTitle: this.homeworkTitle,
                                 wbContent: document.getElementById('whiteboard')?.innerHTML || '',
                                 orderStatus: this.currentOrderStatus,
                                 logDate: this.todayDateKey,
@@ -1321,9 +1551,9 @@
 
                 // Export CSV
                 downloadCsvReport() {
-                    let csv = '\uFEFF學生姓名,出席狀態,打卡時間,打掃完成,打掃時間,刷牙完成,刷牙時間,今日點數,總累計點數\n';
+                    let csv = '\uFEFF學生姓名,出席狀態,打卡時間,打掃完成,打掃時間,刷牙完成,刷牙時間,作業繳交,作業繳交時間,今日點數,總累計點數\n';
                     this.students.forEach(s => {
-                        csv += `"${s.name}","${s.present ? '到校' : '缺席'}","${s.presentTime || ''}","${s.cleanDone ? '是' : '否'}","${s.cleanTime || ''}","${s.brushDone ? '是' : '否'}","${s.brushTime || ''}",${s.points || 0},${(s.cloudPoints||0)+(s.points||0)}\n`;
+                        csv += `"${s.name}","${s.present ? '到校' : '缺席'}","${s.presentTime || ''}","${s.cleanDone ? '是' : '否'}","${s.cleanTime || ''}","${s.brushDone ? '是' : '否'}","${s.brushTime || ''}","${s.homeworkDone ? '已繳交' : '未繳交'}","${s.homeworkTime || ''}",${s.points || 0},${(s.cloudPoints||0)+(s.points||0)}\n`;
                     });
 
                     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -1340,9 +1570,10 @@
 
                 // ═══ 保存與載入 ═══
                 saveLocalState(force = false) {
-                    // 跨日時自動重置今日點數（累計點數保留）
+                    // 跨日時自動重置今日點數與今日作業繳交（累計點數與過去的每日紀錄保留）
                     const state = {
                         students: this.students,
+                        homeworkTitle: this.homeworkTitle,
                         wbContent: document.getElementById('whiteboard')?.innerHTML || '',
                         logDate: this.todayDateKey,
                         links: this.links,
@@ -1354,7 +1585,12 @@
                         try {
                             const prev = JSON.parse(saved);
                             if (prev.logDate && prev.logDate !== this.todayDateKey) {
-                                this.students.forEach(s => { s.points = 0; s.cloudPoints = s.totalPoints || 0; });
+                                this.students.forEach(s => {
+                                    s.points = 0;
+                                    s.cloudPoints = s.totalPoints || 0;
+                                    s.homeworkDone = false;
+                                    s.homeworkTime = '';
+                                });
                                 state.students = this.students;
                             }
                         } catch (e) {}
@@ -1372,13 +1608,19 @@
                             const data = JSON.parse(saved);
                             if (data.students) {
                                 this.students = data.students.map(s => ({ totalPoints: 0, ...s }));
-                                // 新的一天：重置今日點數
+                                // 新的一天：重置今日點數與今日作業繳交
                                 if (data.logDate && data.logDate !== this.todayDateKey) {
-                                    this.students.forEach(s => { s.points = 0; s.cloudPoints = s.totalPoints || 0; });
+                                    this.students.forEach(s => {
+                                        s.points = 0;
+                                        s.cloudPoints = s.totalPoints || 0;
+                                        s.homeworkDone = false;
+                                        s.homeworkTime = '';
+                                    });
                                 } else {
                                     this.students.forEach(s => { s.cloudPoints = Math.max(0, (s.totalPoints || 0) - (s.points || 0)); });
                                 }
                             }
+                            if (data.homeworkTitle !== undefined) this.homeworkTitle = data.homeworkTitle || '';
                             if (data.wbContent) {
                                 document.getElementById('whiteboard').innerHTML = data.wbContent;
                             }
@@ -1398,10 +1640,12 @@
                 },
 
                 downloadAllLogsCsv() {
-                    let csv = '\uFEFF日期,學生姓名,出席狀態,到校時間,打掃,打掃時間,刷牙,刷牙時間,今日點數,總累計點數\n';
+                    let csv = '\uFEFF日期,作業名稱,學生姓名,出席狀態,到校時間,打掃,打掃時間,刷牙,刷牙時間,作業繳交,作業繳交時間,今日點數,總累計點數\n';
                     this.cloudLogs.forEach(log => {
+                        const hwTitle = log.data?.homeworkTitle || '';
                         (log.data?.students || []).forEach(s => {
-                            csv += `"${log.log_date}","${s.name}","${s.present ? '到校' : '缺席'}","${s.presentTime || ''}","${s.cleanDone ? '是' : '否'}","${s.cleanTime || ''}","${s.brushDone ? '是' : '否'}","${s.brushTime || ''}",${s.points || 0},${s.totalPoints || 0}\n`;
+                            const hwStatus = s.homeworkDone === undefined ? '未記錄' : (s.homeworkDone ? '已繳交' : '未繳交');
+                            csv += `"${log.log_date}","${hwTitle}","${s.name}","${s.present ? '到校' : '缺席'}","${s.presentTime || ''}","${s.cleanDone ? '是' : '否'}","${s.cleanTime || ''}","${s.brushDone ? '是' : '否'}","${s.brushTime || ''}","${hwStatus}","${s.homeworkTime || ''}",${s.points || 0},${s.totalPoints || 0}\n`;
                         });
                     });
                     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
