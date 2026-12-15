@@ -27,22 +27,12 @@ function tokenize(text) {
     .replace(/[^a-z0-9' ]+/g, " ").split(/\s+/).filter(Boolean);
 }
 
-// ── 範例故事（資料庫還沒有故事時，學生立刻可以練）──
+// ── 指定練習故事（老師提供文稿：The Wind and the Sun；資料庫還沒有故事時顯示這篇）──
 const SEED_STORIES = [
   {
-    id: "seed-pigs", title: "The Three Little Pigs", category: "童話", difficulty: "初級", target_seconds: 120,
-    tips: "💡 小祕訣：三隻小豬出場時換不同的聲音（小聲、天真、大聲一點）；大野狼的地方放慢速度，眼睛瞪大，效果就出來了！",
-    reference_text: "Once upon a time, there were three little pigs. They loved building houses. The first pig built a house of straw. It was fast and easy. The second pig built a house of sticks. It was strong and quick. The third pig worked hard and built a brick house. It was very strong. One day, a big hungry wolf came. He huffed and he puffed and he blew the straw house down. Then he blew the stick house down too. The two little pigs ran to the brick house. The wolf huffed and puffed, but he could not blow it down. The pigs were safe. They laughed and said, never give up!",
-  },
-  {
-    id: "seed-wolf", title: "The Boy Who Cried Wolf", category: "寓言故事", difficulty: "初級", target_seconds: 120,
-    tips: "💡 小祕訣：「Wolf! Wolf!」喊三次，聲音一次比一次大；結尾放慢、低下頭，表現男孩後悔的心情。",
-    reference_text: "There was once a boy who looked after sheep on a hill. He was bored, so he cried, Wolf! Wolf! The villagers ran up the hill, but there was no wolf. The boy laughed. The next day, he cried again, Wolf! Wolf! The villagers ran up again, but still there was no wolf. The boy laughed even louder. Then one evening, a real wolf came. The boy cried, Wolf! Wolf! Help! But the villagers said, He is joking again. Nobody came. The boy learned his lesson: always tell the truth.",
-  },
-  {
-    id: "seed-fox", title: "The Brave Little Fox", category: "動物", difficulty: "挑戰", target_seconds: 150,
-    tips: "💡 小祕訣：小狐狸越走越勇敢，聲音要越來越有自信；講到星星時抬頭看遠方，加上手勢指著天空。",
-    reference_text: "Milo was a little fox who was afraid of the dark. Every night, he stayed close to his den. One evening, his mother said, Milo, please bring this basket to Grandma. It is time for you to be brave. Milo took a deep breath and walked into the forest. The wind whispered. An owl hooted. His little legs shook, but he kept walking. Then he saw the river shining under the moon, and a thousand stars above him. I am not alone, he thought. He smiled and walked faster. When he reached Grandma's house, she hugged him tight. You are brave, said Grandma. And Milo finally believed it too.",
+    id: "seed-wind-sun", title: "The Wind and the Sun", category: "寓言故事", difficulty: "中級", target_seconds: 240,
+    tips: "💡 表演小祕訣：演風時大聲、鼓起臉頰、用力吹氣（Whoosh!）；演太陽時微笑、聲音溫暖輕柔。關鍵動作都要做：puffing out his cheeks、zipped his jacket、pulled his big hood、took off his hood、unzipped his jacket、took off his heavy winter jacket。結尾放慢速度、低下頭，慢慢說出 lesson。",
+    reference_text: "Good morning everybody. I am number ___. Today I am going to tell you a story: The Wind and the Sun. Once upon a time, high up in the blue sky, lived two friends: the Wind and the Sun. Usually, they were happy. But one day, they had a giant argument! “Listen to me!” yelled the Wind, puffing out his cheeks. “I am the strongest in the world! I can blow giant trees right down to the ground! Whoosh! I can push big ships across the ocean!” The Sun smiled warmly and said, “Oh, silly Wind! You are wrong. I am the one who is truly strong! I can melt all the snow on the mountains. I can dry up a whole lake!” They argued and argued: “I am stronger!” “No, I am stronger!” Suddenly, they looked down at the earth. They saw a man walking on a dirt road. He was wearing a thick, warm winter jacket. The Wind laughed, “Haha! Let’s have a game! Whoever can make that man take off his jacket is the real champion!” The Sun clapped her hands. “Wonderful! You can go first, Mr. Wind.” The Wind took a super-deep breath. His chest got bigger and bigger. Then, he blew a freezing blast of air at the man—“Hoooooo-woooooooo!” Down on the road, the man started to shake. “Brrr!” he said. He wrapped his arms around himself and zipped his jacket all the way up to his chin. The Wind got angry and blew even harder. “Whoosh! Whoosh!” Flying white snow began to fall! “Oh no, it’s snowing!” said the man. He pulled his big hood over his head. The Wind used all his power for one last giant blast! But the harder he blew, the tighter the man held his coat. Finally, the Wind was too tired. “Pant, pant. Ugh! This is impossible!” he sighed. “My turn!” said the Sun with a big smile. She did not scream. She did not push. She just shined her lovely, warm light. First, the snow melted, and the sky became blue again. The man stopped shaking and took off his hood. Then, the Sun poured her golden warmth onto the man. Birds started to sing. “What lovely weather!” the man smiled, and unzipped his jacket. The Sun made it a little warmer. Suddenly, it felt like summer! The man started to sweat. “Oh boy, it is so hot!” he said. So, he took off his heavy winter jacket, rolled it up like a pillow, lay down on the grass, and fell fast asleep. “Zzz… Zzz…” The Sun beamed with joy and whispered to the Wind, “See? I win!” The Wind lowered his head. He finally learned an important lesson: You do not need to be loud or angry to be strong. Sometimes, kindness and gentleness are the greatest powers of all.",
   },
 ];
 
