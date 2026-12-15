@@ -31,6 +31,12 @@ function tokenize(text) {
 const SEED_STORIES = [
   {
     id: "seed-wind-sun", title: "The Wind and the Sun", category: "寓言故事", difficulty: "中級", target_seconds: 240,
+    // endMarker：每段結尾的句子，用它從全文切出各段（確保各段加起來剛好等於全文）
+    segments: [
+      { title: "第1段・風和太陽吵架", endMarker: "is the real champion!”" },
+      { title: "第2段・風來挑戰", endMarker: "he sighed." },
+      { title: "第3段・太陽的溫暖與結尾", endMarker: "greatest powers of all." },
+    ],
     tips: "💡 表演小祕訣：演風時大聲、鼓起臉頰、用力吹氣（Whoosh!）；演太陽時微笑、聲音溫暖輕柔。關鍵動作都要做：puffing out his cheeks、zipped his jacket、pulled his big hood、took off his hood、unzipped his jacket、took off his heavy winter jacket。結尾放慢速度、低下頭，慢慢說出 lesson。",
     reference_text: "Good morning everybody. I am number ___. Today I am going to tell you a story: The Wind and the Sun. Once upon a time, high up in the blue sky, lived two friends: the Wind and the Sun. Usually, they were happy. But one day, they had a giant argument! “Listen to me!” yelled the Wind, puffing out his cheeks. “I am the strongest in the world! I can blow giant trees right down to the ground! Whoosh! I can push big ships across the ocean!” The Sun smiled warmly and said, “Oh, silly Wind! You are wrong. I am the one who is truly strong! I can melt all the snow on the mountains. I can dry up a whole lake!” They argued and argued: “I am stronger!” “No, I am stronger!” Suddenly, they looked down at the earth. They saw a man walking on a dirt road. He was wearing a thick, warm winter jacket. The Wind laughed, “Haha! Let’s have a game! Whoever can make that man take off his jacket is the real champion!” The Sun clapped her hands. “Wonderful! You can go first, Mr. Wind.” The Wind took a super-deep breath. His chest got bigger and bigger. Then, he blew a freezing blast of air at the man—“Hoooooo-woooooooo!” Down on the road, the man started to shake. “Brrr!” he said. He wrapped his arms around himself and zipped his jacket all the way up to his chin. The Wind got angry and blew even harder. “Whoosh! Whoosh!” Flying white snow began to fall! “Oh no, it’s snowing!” said the man. He pulled his big hood over his head. The Wind used all his power for one last giant blast! But the harder he blew, the tighter the man held his coat. Finally, the Wind was too tired. “Pant, pant. Ugh! This is impossible!” he sighed. “My turn!” said the Sun with a big smile. She did not scream. She did not push. She just shined her lovely, warm light. First, the snow melted, and the sky became blue again. The man stopped shaking and took off his hood. Then, the Sun poured her golden warmth onto the man. Birds started to sing. “What lovely weather!” the man smiled, and unzipped his jacket. The Sun made it a little warmer. Suddenly, it felt like summer! The man started to sweat. “Oh boy, it is so hot!” he said. So, he took off his heavy winter jacket, rolled it up like a pillow, lay down on the grass, and fell fast asleep. “Zzz… Zzz…” The Sun beamed with joy and whispered to the Wind, “See? I win!” The Wind lowered his head. He finally learned an important lesson: You do not need to be loud or angry to be strong. Sometimes, kindness and gentleness are the greatest powers of all.",
   },
@@ -56,6 +62,9 @@ let profile = null;
 let studentInfo = null;
 let stories = [];
 let currentStory = null;
+let currentSegments = [];       // 目前故事的分段 [{title, text}]
+let currentSegment = null;      // 目前選擇的分段（null = 完整故事）
+let currentPracticeText = "";   // 目前正在練的全文（完整或單一段）
 let allLogs = [];        // 雲端 + 本機合併後的紀錄
 let useRemoteLogs = false;
 let storageReady = false;
@@ -264,6 +273,7 @@ function bindEvents() {
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => switchTab(t.dataset.tab)));
 
   $("story-select").addEventListener("change", () => loadStoryToPractice($("story-select").value));
+  $("segment-select").addEventListener("change", () => loadSegmentFromSelect());
   $("btn-font-plus").addEventListener("click", () => setTeleprompterFont(teleprompterFontSize + 3));
   $("btn-font-minus").addEventListener("click", () => setTeleprompterFont(Math.max(17, teleprompterFontSize - 3)));
   $("btn-record").addEventListener("click", toggleRecord);
@@ -312,6 +322,92 @@ function switchTab(name) {
 }
 
 // ═══════════════════════════════════════════════════════════
+// 分段練習：把一篇故事切成幾段，一次練一段
+// ① 故事有 segments(endMarker) → 依結尾句從全文切段
+// ② 老師建立的故事全文有空行分段 → 依段落切
+// ③ 都沒有 → 不顯示分段選單，只練完整故事
+// ═══════════════════════════════════════════════════════════
+function getStorySegments(story) {
+  if (!story?.reference_text) return [];
+  const full = story.reference_text.trim();
+  if (Array.isArray(story.segments) && story.segments.length > 1) {
+    const out = [];
+    let cursor = 0;
+    for (const seg of story.segments) {
+      const idx = full.indexOf(seg.endMarker, cursor);
+      if (idx < 0) return [];
+      const end = idx + seg.endMarker.length;
+      out.push({ title: seg.title, text: full.slice(cursor, end).trim() });
+      cursor = end;
+    }
+    if (full.slice(cursor).trim()) return [];
+    return out.filter((s) => s.text);
+  }
+  const parts = full.split(/\n\s*\n/).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (parts.length > 1) return parts.map((text, i) => ({ title: `第${i + 1}段`, text }));
+  return [];
+}
+
+function currentTargetSeconds() {
+  if (!currentStory) return 120;
+  const fullTarget = currentStory.target_seconds || 120;
+  if (!currentSegment) return fullTarget;
+  const total = Math.max(1, tokenize(currentStory.reference_text).length);
+  const segWords = Math.max(1, tokenize(currentSegment.text).length);
+  return Math.max(20, Math.round((fullTarget * segWords) / total));
+}
+
+function setupSegmentUI() {
+  currentSegments = getStorySegments(currentStory);
+  currentSegment = null;
+  const wrap = $("segment-wrap");
+  const sel = $("segment-select");
+  if (currentSegments.length < 2) {
+    hide(wrap);
+    sel.innerHTML = "";
+    return;
+  }
+  show(wrap);
+  sel.innerHTML =
+    `<option value="all">📖 完整故事（全部）</option>` +
+    currentSegments.map((s, i) => `<option value="${i}">${esc(s.title)}（${tokenize(s.text).length} 字）</option>`).join("");
+  sel.value = "all";
+  $("segment-note").textContent = "先選一段練熟，再挑戰下一段，最後把三段連起來講完整故事！";
+  renderSegmentProgress();
+}
+
+function loadSegmentFromSelect() {
+  const v = $("segment-select").value;
+  currentSegment = v === "all" ? null : (currentSegments[Number(v)] || null);
+  setPracticeText(currentSegment ? currentSegment.text : currentStory.reference_text);
+  if (currentSegment) {
+    $("segment-note").textContent = `本段 ${tokenize(currentSegment.text).length} 字・建議約 ${fmtClock(currentTargetSeconds())} 講完。練完按「開始練習」錄音，AI 只分析這一段喔。`;
+  } else {
+    $("segment-note").textContent = "先選一段練熟，再挑戰下一段，最後把三段連起來講完整故事！";
+  }
+  renderSegmentProgress();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderSegmentProgress() {
+  const box = $("segment-progress");
+  if (!box || !currentStory || currentSegments.length < 2) { if (box) box.innerHTML = ""; return; }
+  const mine = myLogs().filter((l) => l.story_title === currentStory.title);
+  box.innerHTML = currentSegments.map((s, i) => {
+    const segLogs = mine.filter((l) => l.words_detail?.segment === s.title);
+    const scores = segLogs.map(scoreOf).filter((v) => v != null);
+    const best = scores.length ? Math.max(...scores) : null;
+    const active = currentSegment?.title === s.title;
+    return `<button type="button" class="segment-chip ${segLogs.length ? "done" : ""} ${active ? "active" : ""}" data-seg="${i}" title="點我練這一段">${segLogs.length ? "✓" : "◯"} ${esc(s.title)}${best != null ? `・最佳 ${best} 分` : segLogs.length ? `・${segLogs.length} 次` : "・尚未練習"}</button>`;
+  }).join("");
+  box.querySelectorAll("[data-seg]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      $("segment-select").value = btn.dataset.seg;
+      loadSegmentFromSelect();
+    }));
+}
+
+// ═══════════════════════════════════════════════════════════
 // 故事載入 / 提詞機
 // ═══════════════════════════════════════════════════════════
 function loadStoryToPractice(id, announce = true) {
@@ -329,8 +425,16 @@ function loadStoryToPractice(id, announce = true) {
   if (currentStory.tips) { $("story-tips").textContent = currentStory.tips; show($("story-tips")); }
   else hide($("story-tips"));
 
-  // 建提詞機單字
-  displayWords = currentStory.reference_text.trim().split(/\s+/).filter(Boolean);
+  setupSegmentUI();
+  setPracticeText(currentStory.reference_text);
+  $("teleprompter").scrollTop = 0;
+  if (announce) window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+// 把要練的文字（完整故事或單一段）建到提詞機上，並清空上次錄音狀態
+function setPracticeText(text) {
+  currentPracticeText = (text || "").trim();
+  displayWords = currentPracticeText.split(/\s+/).filter(Boolean);
   refTokens = []; tokenOwner = [];
   displayWords.forEach((w, i) => { for (const t of tokenize(w)) { refTokens.push(t); tokenOwner.push(i); } });
   resetLiveState();
@@ -339,9 +443,14 @@ function loadStoryToPractice(id, announce = true) {
   hide($("feedback-card"));
   hide($("upload-words-wrap"));
   $("btn-save-practice").disabled = true;
+  currentRecording = null;
+  hide($("preview-audio"));
+  $("file-name").textContent = "";
+  const preselect = $("preview-audio");
+  preselect.src = "";
   savedCurrentAttempt = false;
   $("save-status").textContent = "";
-  if (announce) window.scrollTo({ top: 0, behavior: "smooth" });
+  $("btn-save-practice").textContent = "💾 保存這次練習到我的歷程";
 }
 
 function setTeleprompterFont(px) {
@@ -400,7 +509,7 @@ function renderStoryList() {
            <span class="meta-chip">${esc(s.category || "未分類")}</span></div>
       <h3>${esc(s.title)}</h3>
       <p class="preview">${esc(s.reference_text.slice(0, 130))}${s.reference_text.length > 130 ? "…" : ""}</p>
-      <p class="muted-note">⏱️ 目標約 ${mins} 分鐘・🔤 ${words} 字${mine.length ? `・🎤 我練過 ${mine.length} 次${best >= 0 ? `・最佳 ${best} 分` : ""}` : ""}</p>
+      <p class="muted-note">⏱️ 目標約 ${mins} 分鐘・🔤 ${words} 字${getStorySegments(s).length > 1 ? `・🎯 可分 ${getStorySegments(s).length} 段練習` : ""}${mine.length ? `・🎤 我練過 ${mine.length} 次${best >= 0 ? `・最佳 ${best} 分` : ""}` : ""}</p>
       ${s.tips ? `<p class="muted-note">${esc(s.tips)}</p>` : ""}
       <button class="btn btn-primary" data-open-story="${esc(s.id)}">🎤 開始練習這篇 →</button>
     </div>`;
@@ -483,7 +592,7 @@ function updateLiveBadges() {
   $("badge-progress").textContent = `完成度 ${st.completionPct}%・正確率 ${st.accuracyPct}%`;
   $("badge-pause").textContent = `停頓 ${pauseCount} 次`;
   $("badge-pause").className = "live-badge" + (pauseCount >= 4 ? " warn" : "");
-  const target = currentStory?.target_seconds || 120;
+  const target = currentTargetSeconds();
   const pct = Math.min(100, (recordSeconds / target) * 100);
   const bar = $("target-progress");
   bar.style.width = pct + "%";
@@ -511,6 +620,8 @@ async function toggleRecord() {
   $("save-status").textContent = "";
   currentRecording = null;
   hide($("preview-audio"));
+  $("story-select").disabled = true;
+  $("segment-select").disabled = true;
 
   try {
   let mimeType = "";
@@ -551,6 +662,8 @@ async function toggleRecord() {
     stopRecognition();
     stopVolumeMeter();
     mediaStream?.getTracks().forEach((t) => t.stop());
+    $("story-select").disabled = false;
+    $("segment-select").disabled = false;
     $("btn-record").textContent = "🔴 開始練習（錄音）";
     $("btn-record").classList.remove("recording");
     alert("錄音啟動失敗：" + (e?.message || e) + "。請換 Chrome 瀏覽器再試，或改用「上傳錄音檔」。");
@@ -562,6 +675,8 @@ function onRecordingStopped() {
   stopRecognition();
   stopVolumeMeter();
   mediaStream?.getTracks().forEach((t) => t.stop());
+  $("story-select").disabled = false;
+  $("segment-select").disabled = false;
   $("btn-record").textContent = "🔴 開始練習（錄音）";
   $("btn-record").classList.remove("recording");
   $("volume-bar").style.width = "0%";
@@ -719,7 +834,7 @@ function renderLiveTranscript(interim) {
 // ═══════════════════════════════════════════════════════════
 function computeLiveFeedback() {
   const st = liveStats();
-  const target = currentStory?.target_seconds || 120;
+  const target = currentTargetSeconds();
   const score = recognitionSupported && finalWords.length
     ? Math.round(st.accuracyPct * 0.6 + st.completionPct * 0.4)
     : null;
@@ -880,13 +995,14 @@ async function savePractice() {
 
   // AI 逐字分析（沒設定金鑰/沒部署時會略過，用即時分數）
   statusEl.textContent = "⏳ AI 逐字分析中…（約 10–30 秒，沒有設定也會繼續保存）";
-  const ai = await analyzeAudio(blob, ext, currentStory.reference_text);
+  const ai = await analyzeAudio(blob, ext, currentPracticeText || currentStory.reference_text);
 
   const live = computeLiveFeedback();
+  const segmentLabel = currentSegment?.title || "完整故事";
   const wordsDetail = ai
-    ? { source: "ai", words: ai.words || [], extras: ai.extras || [], live: { score: live.score, ...live.stats } }
+    ? { source: "ai", segment: segmentLabel, words: ai.words || [], extras: ai.extras || [], live: { score: live.score, ...live.stats } }
     : {
-        source: "live",
+        source: "live", segment: segmentLabel,
         words: displayWords.map((w, i) => {
           const sts = tokenStatus.filter((_, ti) => tokenOwner[ti] === i);
           const status = sts.length && sts.every((s) => s === "ok") ? "ok" : sts.every((s) => s === "missed") ? "missed" : sts.some((s) => s === "missed") ? "wrong" : "missed";
@@ -957,6 +1073,7 @@ async function savePractice() {
     confetti({ particleCount: 110, spread: 70, origin: { y: 0.75 } });
   }
   renderPracticeStats();
+  renderSegmentProgress();
   renderStoryList();
   setTimeout(() => { btn.textContent = "💾 保存這次練習到我的歷程"; }, 4000);
 }
@@ -1082,7 +1199,7 @@ function logCardHtml(log, { showStudent = false, audioUrl = null } = {}) {
   return `
     <div class="submission-item">
       ${showStudent ? `<span class="stu-name">${esc(log.student_name || "")}</span> ` : ""}
-      <strong>${esc(log.story_title || "練習")}</strong>
+      <strong>${esc(log.story_title || "練習")}${log.words_detail?.segment && log.words_detail.segment !== "完整故事" ? `・${esc(log.words_detail.segment)}` : ""}</strong>
       <span class="score-badge ${badgeCls}">${score != null ? score + " 分" : log.status === "error" ? "分析失敗" : "無分數"}</span>
       ${log.mood ? `<span class="score-badge" style="background:#fef3c7">${esc(log.mood)}</span>` : ""}
       ${log._localOnly ? `<span class="score-badge score-none" title="只存在這台裝置">📴 本機紀錄</span>` : ""}
@@ -1286,11 +1403,11 @@ async function onTeacherListClick(e) {
 // ═══════════════════════════════════════════════════════════
 function exportCSV(logs, label) {
   if (!logs.length) { alert("沒有可匯出的紀錄"); return; }
-  const rows = [["學生", "班級", "座號", "故事", "練習日期", "時間", "秒數", "分數", "老師評分", "心情", "我的心得", "老師回饋", "AI/即時聽到的內容"]];
+  const rows = [["學生", "班級", "座號", "故事", "分段", "練習日期", "時間", "秒數", "分數", "老師評分", "心情", "我的心得", "老師回饋", "AI/即時聽到的內容"]];
   for (const l of logs) {
     rows.push([
       l.student_name || "", l.class_name || "", l.student_number || "",
-      l.story_title || "", l.practice_date || "",
+      l.story_title || "", l.words_detail?.segment || "完整故事", l.practice_date || "",
       new Date(l.created_at).toLocaleString("zh-TW"),
       l.duration_seconds ?? "", scoreOf(l) ?? "", l.teacher_score ?? "",
       l.mood || "", (l.self_note || "").replace(/\n/g, " "),

@@ -96,6 +96,15 @@
         </div>
         <div id="story-tips" class="story-tips hidden"></div>
 
+        <div id="segment-wrap" class="segment-wrap hidden">
+          <div class="segment-left">
+            <label class="field-label" for="segment-select">🎯 分段練習（一次練一小段，練熟再連起來）</label>
+            <select id="segment-select" class="segment-select"></select>
+            <p id="segment-note" class="muted-note"></p>
+          </div>
+          <div id="segment-progress" class="segment-progress"></div>
+        </div>
+
         <!-- 提詞機 -->
         <div class="teleprompter-head">
           <h3>📜 提詞機 <span class="muted-note">（說對的字會變綠、現在要說的會發光）</span></h3>
@@ -232,7 +241,7 @@
             <input id="ta-target" type="number" min="30" max="600" value="120" />
           </div>
         </div>
-        <label>故事全文（英文）</label>
+        <label>故事全文（英文）<span class="muted-note">— 段落之間空一行，學生就能用「分段練習」一次練一段</span></label>
         <textarea id="ta-text" rows="7" placeholder="貼上學生要講的故事全文…"></textarea>
         <label>練習小提示（選填，會顯示給學生）</label>
         <textarea id="ta-tips" rows="2" placeholder="例如：在驚訝的地方停頓一下、用低沉的聲音演大野狼…"></textarea>

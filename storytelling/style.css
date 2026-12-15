@@ -148,6 +148,17 @@ body {
 .meta-chip { background: #fef3c7; border: 1.5px solid var(--text); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: bold; }
 .story-tips { background: #ede9fe; border-left: 6px solid var(--primary); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 14.5px; line-height: 1.7; }
 
+.segment-wrap { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; background: #f0fdf4; border: 2px dashed var(--ok); border-radius: 14px; padding: 12px 16px; margin-bottom: 14px; }
+.segment-left { flex: 1 1 300px; min-width: 240px; }
+.segment-left .field-label { margin-top: 2px; }
+.segment-select { font-size: 16px !important; font-weight: 700; }
+.segment-note, #segment-note { margin: 4px 0 0; }
+.segment-progress { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 10px; }
+.segment-chip { background: #fff; border: 2px solid var(--border); border-radius: 999px; padding: 7px 14px; font-size: 13.5px; font-weight: 700; cursor: pointer; font-family: inherit; color: var(--text); }
+.segment-chip:hover { border-color: var(--text); }
+.segment-chip.active { background: var(--current-bg); border-color: var(--text); }
+.segment-chip.done { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+
 .teleprompter-head { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
 .teleprompter-head h3 { margin: 6px 0; }
 .font-controls { display: flex; gap: 6px; }
