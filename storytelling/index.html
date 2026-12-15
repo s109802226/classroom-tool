@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>英語說故事比賽練習站｜每日練習・即時回饋・成長歷程</title>
+  <meta name="description" content="學生每日練習英語說故事，錄音、即時字幕回饋、自評與歷程紀錄；老師可建立故事、聽音檔與給回饋。" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+</head>
+<body>
+  <div id="config-warning" class="banner hidden">
+    ⚠️ 尚未設定 <code>config.js</code> 的 Supabase 資訊，目前使用本機練習模式（資料只存在這台裝置）。
+  </div>
+  <div id="local-mode-banner" class="banner banner-local hidden">
+    📴 目前是「本機模式」：故事表尚未建立或連線失敗，練習仍可使用，紀錄暫存於此裝置。
+    老師請依 <code>SETUP教學-說故事比賽.md</code> 在 Supabase SQL Editor 執行一次建表腳本。
+  </div>
+
+  <!-- ═══ 登入畫面 ═══ -->
+  <div id="view-auth" class="view">
+    <div class="auth-card">
+      <div class="auth-badge">📖✨ English Storytelling Contest</div>
+      <h1>🎤 英語說故事比賽<br />練習站</h1>
+      <p class="subtitle">每天練一點・錄下每一次表現・看見自己的成長</p>
+      <ul class="features">
+        <li>🎙️ <b>錄音練習</b> — 大字提詞機，邊說邊看句子跑到哪</li>
+        <li>⚡ <b>即時回饋</b> — 即時字幕、語速、停頓、完成度馬上告訴你</li>
+        <li>⭐ <b>自我評分</b> — 表情、動作、眼神、情感、信心自己打分數</li>
+        <li>📈 <b>每日歷程</b> — 連續練習天數、成績曲線、每次錄音都留下來</li>
+      </ul>
+
+      <div class="auth-role-card">
+        <h3>🎒 我是學生（不用登入）</h3>
+        <input id="st-name" type="text" placeholder="我的名字（必填）" autocomplete="name" />
+        <div class="auth-row">
+          <input id="st-class" type="text" placeholder="班級，例如 601" />
+          <input id="st-number" type="text" placeholder="座號，例如 12" />
+        </div>
+        <button id="btn-student-enter" class="btn btn-primary btn-big">開始今日練習 🎤</button>
+        <p class="auth-hint">之前練過？用同一個名字＋班級進來，就能看到「我的歷程」。</p>
+      </div>
+
+      <div class="auth-role-card auth-role-teacher">
+        <h3>🧑‍🏫 我是老師</h3>
+        <button id="btn-google-login" class="btn btn-secondary btn-big">使用 Google 帳號登入</button>
+        <p class="auth-hint">建立比賽故事、聽每位學生的錄音、給分數與回饋、匯出報表。</p>
+      </div>
+      <p id="auth-error" class="error-text"></p>
+    </div>
+  </div>
+
+  <!-- ═══ 主畫面 ═══ -->
+  <div id="view-app" class="view hidden">
+    <header class="topbar">
+      <div class="topbar-left"><strong>📖🎤 英語說故事練習站</strong></div>
+      <div class="topbar-right">
+        <span id="user-badge" class="user-badge"></span>
+        <span id="user-name"></span>
+        <button id="btn-signout" class="btn btn-ghost btn-sm">登出</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="practice">🏠 今日練習</button>
+      <button class="tab" data-tab="stories">📖 故事庫</button>
+      <button class="tab" data-tab="history">📈 我的歷程</button>
+      <button class="tab teacher-only hidden" data-tab="teacher">🧑‍🏫 老師專區</button>
+    </nav>
+
+    <!-- ── 今日練習 ── -->
+    <section id="tab-practice" class="tab-panel">
+      <div class="stats-grid" id="practice-stats">
+        <div class="stat-card"><div class="stat-num" id="stat-today">0</div><div class="stat-label">今天練習次數</div></div>
+        <div class="stat-card"><div class="stat-num" id="stat-streak">0 🔥</div><div class="stat-label">連續練習天數</div></div>
+        <div class="stat-card"><div class="stat-num" id="stat-week">0</div><div class="stat-label">本週練習次數</div></div>
+        <div class="stat-card"><div class="stat-num" id="stat-best">—</div><div class="stat-label">最佳分數</div></div>
+        <div class="stat-card stat-countdown">
+          <div class="stat-num" id="stat-countdown">—</div>
+          <div class="stat-label">距離比賽</div>
+          <div class="countdown-set">
+            <input type="date" id="contest-date" title="設定比賽日期" />
+            <button id="btn-save-contest-date" class="btn btn-secondary btn-sm">設定</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="practice-head">
+          <div>
+            <label class="field-label" for="story-select">📚 選一個故事來練</label>
+            <select id="story-select" class="story-select"></select>
+          </div>
+          <div class="story-meta" id="story-meta"></div>
+        </div>
+        <div id="story-tips" class="story-tips hidden"></div>
+
+        <!-- 提詞機 -->
+        <div class="teleprompter-head">
+          <h3>📜 提詞機 <span class="muted-note">（說對的字會變綠、現在要說的會發光）</span></h3>
+          <div class="font-controls">
+            <button id="btn-font-minus" class="btn btn-secondary btn-sm" title="字體小一點">A－</button>
+            <button id="btn-font-plus" class="btn btn-secondary btn-sm" title="字體大一點">A＋</button>
+          </div>
+        </div>
+        <div id="teleprompter" class="teleprompter" aria-live="off"></div>
+
+        <!-- 即時面板 -->
+        <div class="live-panel" id="live-panel">
+          <div class="live-main">
+            <button id="btn-record" class="btn btn-record btn-big">🔴 開始練習（錄音）</button>
+            <div class="live-nums">
+              <div class="live-time"><span id="record-timer">00:00</span><small id="live-target-note">/ 目標 2:00</small></div>
+              <div id="target-progress-wrap" class="target-progress-wrap">
+                <div id="target-progress" class="target-progress"></div>
+              </div>
+            </div>
+            <div class="live-badges">
+              <span class="live-badge" id="badge-speech">🎧 即時字幕：偵測中…</span>
+              <span class="live-badge" id="badge-wpm">語速 —</span>
+              <span class="live-badge" id="badge-progress">完成度 —</span>
+              <span class="live-badge" id="badge-pause">停頓 0 次</span>
+            </div>
+          </div>
+          <div class="volume-wrap" title="你的聲音大小（綠色越長越大聲）">
+            <span>🔊</span>
+            <div class="volume-track"><div id="volume-bar"></div></div>
+            <span class="muted-note" id="volume-hint">錄音時看這裡，太小聲要靠近麥克風喔</span>
+          </div>
+          <div class="live-transcript-box">
+            <div class="live-transcript-label">💬 即時字幕（AI 聽到你說的英文）</div>
+            <p id="live-transcript"><span class="muted-note">按下「開始練習」後，你說的英文會即時出現。建議用 Chrome 瀏覽器，效果最好。</span></p>
+          </div>
+          <div class="upload-row">
+            <label class="btn btn-secondary btn-sm" for="file-input">📁 改用上傳錄音檔</label>
+            <input type="file" id="file-input" accept="audio/*" class="hidden" />
+            <span id="file-name" class="muted-note"></span>
+          </div>
+          <audio id="preview-audio" controls class="hidden"></audio>
+        </div>
+      </div>
+
+      <!-- 即時回饋 -->
+      <div id="feedback-card" class="card feedback-card hidden">
+        <h3>⚡ 即時回饋</h3>
+        <div class="feedback-grid">
+          <div class="fb-score">
+            <div class="score-circle"><span id="fb-score-value">--</span><small>/100</small></div>
+            <div class="fb-score-note" id="fb-score-note">完成度分數</div>
+          </div>
+          <div class="fb-bars" id="fb-bars"></div>
+        </div>
+        <ul id="feedback-suggestions" class="fb-suggestions"></ul>
+        <div id="upload-words-wrap" class="hidden">
+          <h4>逐字檢查（滑鼠移到紅字看 AI 聽到的內容）</h4>
+          <p id="ai-summary" class="muted-note"></p>
+          <div id="upload-words" class="word-chips"></div>
+        </div>
+      </div>
+
+      <!-- 自我評分 + 保存 -->
+      <div class="card" id="selfeval-card">
+        <h3>⭐ 給自己打分數 <span class="muted-note">（1～5 星，誠實最重要）</span></h3>
+        <div id="self-ratings" class="self-ratings"></div>
+        <label class="field-label">今天的心情</label>
+        <div id="mood-row" class="mood-row"></div>
+        <label class="field-label" for="self-note">✍️ 今天我覺得…（可以寫：哪裡最不順、想加強什麼）</label>
+        <textarea id="self-note" rows="2" placeholder="例如：第二段有點趕，動作可以再大一點…"></textarea>
+        <button id="btn-save-practice" class="btn btn-save btn-big" disabled>💾 保存這次練習到我的歷程</button>
+        <p id="save-status" class="save-status"></p>
+      </div>
+    </section>
+
+    <!-- ── 故事庫 ── -->
+    <section id="tab-stories" class="tab-panel hidden">
+      <h2>📖 故事庫</h2>
+      <p class="muted">選一個故事，按「開始練習」就會回到今日練習畫面，提詞機自動載入。</p>
+      <div id="story-list" class="story-grid"></div>
+    </section>
+
+    <!-- ── 我的歷程 ── -->
+    <section id="tab-history" class="tab-panel hidden">
+      <h2>📈 我的練習歷程</h2>
+      <div class="card">
+        <div class="history-filters">
+          <label>故事
+            <select id="history-story-filter"></select>
+          </label>
+          <label>顯示
+            <select id="history-range">
+              <option value="all">全部時間</option>
+              <option value="30">最近 30 天</option>
+              <option value="7">最近 7 天</option>
+            </select>
+          </label>
+          <button id="btn-export-history" class="btn btn-secondary btn-sm">⬇️ 匯出我的紀錄（CSV）</button>
+        </div>
+        <h3>🗓️ 最近 35 天練習日曆 <span class="muted-note">（顏色越深練越多）</span></h3>
+        <div id="history-calendar" class="history-calendar"></div>
+        <h3>📊 分數成長曲線</h3>
+        <canvas id="score-chart" class="score-chart" height="220"></canvas>
+        <p id="chart-note" class="muted-note"></p>
+      </div>
+      <div id="history-list"></div>
+    </section>
+
+    <!-- ── 老師專區 ── -->
+    <section id="tab-teacher" class="tab-panel hidden">
+      <h2>🧑‍🏫 老師專區</h2>
+
+      <div class="form-card">
+        <h3>➕ 新增比賽故事</h3>
+        <label>故事標題</label>
+        <input id="ta-title" type="text" placeholder="例如：The Brave Little Fox" />
+        <div class="form-row">
+          <div>
+            <label>分類</label>
+            <input id="ta-category" type="text" placeholder="例如：動物 / 童話 / 校園生活" />
+          </div>
+          <div>
+            <label>難度</label>
+            <select id="ta-difficulty">
+              <option value="入門">入門</option>
+              <option value="初級" selected>初級</option>
+              <option value="中級">中級</option>
+              <option value="挑戰">挑戰</option>
+            </select>
+          </div>
+          <div>
+            <label>目標時間（秒）</label>
+            <input id="ta-target" type="number" min="30" max="600" value="120" />
+          </div>
+        </div>
+        <label>故事全文（英文）</label>
+        <textarea id="ta-text" rows="7" placeholder="貼上學生要講的故事全文…"></textarea>
+        <label>練習小提示（選填，會顯示給學生）</label>
+        <textarea id="ta-tips" rows="2" placeholder="例如：在驚訝的地方停頓一下、用低沉的聲音演大野狼…"></textarea>
+        <button id="btn-create-story" class="btn btn-primary">建立故事</button>
+        <p id="ta-status" class="save-status"></p>
+      </div>
+
+      <div class="form-card">
+        <h3>🏆 練習排行榜／概況</h3>
+        <div id="leaderboard"><p class="muted">載入中…</p></div>
+      </div>
+
+      <div class="form-card">
+        <h3>📥 學生練習情形</h3>
+        <div class="history-filters">
+          <label>故事
+            <select id="teacher-story-select"></select>
+          </label>
+          <label>搜尋學生
+            <input id="teacher-search" type="text" placeholder="輸入名字關鍵字" />
+          </label>
+          <button id="btn-export-csv" class="btn btn-secondary btn-sm">⬇️ 匯出 CSV</button>
+        </div>
+        <div id="teacher-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
