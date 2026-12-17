@@ -83,6 +83,13 @@ let pauseCount = 0, inPause = false, lastSpeechAt = 0, longestPauseSec = 0;
 let lastCurrentDisplayIdx = -1;
 let savedCurrentAttempt = false;
 
+// 示範朗讀（瀏覽器內建 TTS，逐句播放並在提詞機亮字）
+let demoVoices = [];
+let demoPlaying = false;
+let demoPaused = false;
+let demoRunId = 0;
+let demoTimers = [];
+
 let selfRatings = { expression: 0, gesture: 0, eye_contact: 0, emotion: 0, confidence: 0 };
 let selectedMood = "";
 let teleprompterFontSize = 26;
@@ -117,6 +124,7 @@ async function init() {
   bindEvents();
   buildRatingUI();
   buildMoodUI();
+  populateDemoVoices();
   renderContestCountdown();
 
   if (!sb) { stories = [...loadLocalStories(), ...SEED_STORIES]; allLogs = loadLocalLogs(); afterDataReady(); return; }
@@ -274,6 +282,14 @@ function bindEvents() {
 
   $("story-select").addEventListener("change", () => loadStoryToPractice($("story-select").value));
   $("segment-select").addEventListener("change", () => loadSegmentFromSelect());
+  $("btn-demo-play").addEventListener("click", playDemo);
+  $("btn-demo-pause").addEventListener("click", toggleDemoPause);
+  $("btn-demo-stop").addEventListener("click", () => stopDemo("示範已停止。想再聽一次就按播放。"));
+  // 錄音完還沒保存就想關頁面/重新整理時，先攔截提醒（學生最常忘記按保存）
+  window.addEventListener("beforeunload", (e) => {
+    const unsaved = mediaRecorder?.state === "recording" || (currentRecording && !savedCurrentAttempt);
+    if (unsaved) { e.preventDefault(); e.returnValue = ""; }
+  });
   $("btn-font-plus").addEventListener("click", () => setTeleprompterFont(teleprompterFontSize + 3));
   $("btn-font-minus").addEventListener("click", () => setTeleprompterFont(Math.max(17, teleprompterFontSize - 3)));
   $("btn-record").addEventListener("click", toggleRecord);
@@ -433,6 +449,8 @@ function loadStoryToPractice(id, announce = true) {
 
 // 把要練的文字（完整故事或單一段）建到提詞機上，並清空上次錄音狀態
 function setPracticeText(text) {
+  stopDemo("");
+  setSaveAttention(false);
   currentPracticeText = (text || "").trim();
   displayWords = currentPracticeText.split(/\s+/).filter(Boolean);
   refTokens = []; tokenOwner = [];
@@ -451,6 +469,7 @@ function setPracticeText(text) {
   savedCurrentAttempt = false;
   $("save-status").textContent = "";
   $("btn-save-practice").textContent = "💾 保存這次練習到我的歷程";
+  updateDemoPlayLabel();
 }
 
 function setTeleprompterFont(px) {
@@ -511,11 +530,18 @@ function renderStoryList() {
       <p class="preview">${esc(s.reference_text.slice(0, 130))}${s.reference_text.length > 130 ? "…" : ""}</p>
       <p class="muted-note">⏱️ 目標約 ${mins} 分鐘・🔤 ${words} 字${getStorySegments(s).length > 1 ? `・🎯 可分 ${getStorySegments(s).length} 段練習` : ""}${mine.length ? `・🎤 我練過 ${mine.length} 次${best >= 0 ? `・最佳 ${best} 分` : ""}` : ""}</p>
       ${s.tips ? `<p class="muted-note">${esc(s.tips)}</p>` : ""}
+      <button class="btn btn-demo" data-demo-story="${esc(s.id)}">🔊 先聽示範朗讀</button>
       <button class="btn btn-primary" data-open-story="${esc(s.id)}">🎤 開始練習這篇 →</button>
     </div>`;
   }).join("");
   box.querySelectorAll("[data-open-story]").forEach((b) =>
     b.addEventListener("click", () => { loadStoryToPractice(b.dataset.openStory); switchTab("practice"); }));
+  box.querySelectorAll("[data-demo-story]").forEach((b) =>
+    b.addEventListener("click", () => {
+      loadStoryToPractice(b.dataset.demoStory, false);
+      switchTab("practice");
+      setTimeout(playDemo, 350);
+    }));
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -560,6 +586,183 @@ function renderContestCountdown() {
   if (!saved) { el.textContent = "還沒設定"; return; }
   const diff = Math.ceil((new Date(saved + "T23:59:59") - new Date()) / 86400000);
   el.textContent = diff < 0 ? "已結束" : diff === 0 ? "就是今天！🎉" : `只剩 ${diff} 天`;
+}
+
+// ═══════════════════════════════════════════════════════════
+// 示範朗讀（瀏覽器 SpeechSynthesis 英文語音，逐句播放、提詞機跟著亮字）
+// 播放範圍 = 目前選的分段（或完整故事）。開頭 number ___ 示範以 one 代替，
+// 學生跟讀時要換成自己的號碼。
+// ═══════════════════════════════════════════════════════════
+function populateDemoVoices() {
+  if (!("speechSynthesis" in window)) return;
+  const all = window.speechSynthesis.getVoices();
+  demoVoices = all
+    .filter((v) => /^en/i.test(v.lang))
+    .sort((a, b) => Number(b.lang?.startsWith("en-US")) - Number(a.lang?.startsWith("en-US")));
+  const sel = $("demo-voice");
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML =
+    `<option value="">預設英文</option>` +
+    demoVoices.map((v, i) => `<option value="${i}">${esc(v.name)} (${esc(v.lang)})</option>`).join("");
+  if (prev) sel.value = prev;
+}
+try { window.speechSynthesis?.addEventListener?.("voiceschanged", populateDemoVoices); } catch { /* ignore */ }
+
+function buildDemoSentences(text) {
+  // Mr./Mrs. 的句號不要被當成句子結束
+  const prepared = (text || "").replace(/\b(Mr|Mrs|Ms|Dr)\./g, "$1");
+  const rawList = [];
+  const re = /[^.!?]+[.!?]+["”]?/g;
+  let m, last = 0;
+  while ((m = re.exec(prepared)) !== null) {
+    rawList.push(prepared.slice(last, m.index + m[0].length));
+    last = m.index + m[0].length;
+  }
+  if (prepared.slice(last).trim()) rawList.push(prepared.slice(last));
+
+  const out = [];
+  let wordCursor = 0;
+  for (const raw of rawList) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
+    const speech = trimmed
+      .replace(/_+/g, " one")      // 示範開場的號碼填空，用 one 代替
+      .replace(/[“”]/g, "")
+      .replace(/…/g, " ")
+      .replace(/—/g, " ")
+      .trim();
+    if (speech) out.push({ speech, wordStart: wordCursor, wordEnd: wordCursor + wordCount });
+    wordCursor += wordCount;
+  }
+  return out;
+}
+
+function applyDemoHighlight(sentenceIdx, sentences) {
+  const s = sentences[sentenceIdx];
+  if (!s) return;
+  const box = $("teleprompter");
+  box.querySelectorAll(".w-demo").forEach((el) => el.classList.remove("w-demo"));
+  for (let wi = s.wordStart; wi < s.wordEnd; wi++) {
+    box.querySelector(`[data-wi="${wi}"]`)?.classList.add("w-demo");
+  }
+  const first = box.querySelector(`[data-wi="${s.wordStart}"]`);
+  if (first) box.scrollTop = Math.max(0, first.offsetTop - box.clientHeight / 2 + 40);
+}
+function clearDemoHighlight() {
+  $("teleprompter")?.querySelectorAll(".w-demo").forEach((el) => el.classList.remove("w-demo"));
+}
+function updateDemoButtons() {
+  $("btn-demo-play").disabled = demoPlaying;
+  $("btn-demo-play").classList.toggle("playing", demoPlaying);
+  $("btn-demo-pause").disabled = !demoPlaying;
+  $("btn-demo-pause").textContent = demoPaused ? "▶️ 繼續" : "⏸️ 暫停";
+  $("btn-demo-stop").disabled = !demoPlaying;
+}
+function updateDemoPlayLabel() {
+  $("btn-demo-play").textContent = currentSegment
+    ? `🔊 聽示範（${currentSegment.title}）`
+    : "🔊 聽示範朗讀（完整故事）";
+}
+
+function finishDemo(statusText) {
+  demoTimers.forEach(clearTimeout);
+  demoTimers = [];
+  demoPlaying = false;
+  demoPaused = false;
+  updateDemoButtons();
+  clearDemoHighlight();
+  if (statusText) $("demo-status").textContent = statusText;
+}
+
+function playDemo() {
+  if (!("speechSynthesis" in window)) {
+    $("demo-status").textContent = "⚠️ 這個瀏覽器沒有語音功能，請換 Chrome 再聽示範。";
+    return;
+  }
+  if (mediaRecorder?.state === "recording") { alert("錄音中不能播放示範，請先按停止錄音。"); return; }
+  if (!currentPracticeText) { alert("請先選一個故事"); return; }
+
+  stopDemo(""); // 停掉上一輪（換段/重播）
+  const sentences = buildDemoSentences(currentPracticeText);
+  if (!sentences.length) return;
+
+  const voiceIdx = Number($("demo-voice").value);
+  const voice = demoVoices[voiceIdx] || null;
+  const rate = Number($("demo-rate").value || 1);
+  const run = ++demoRunId;
+  demoPlaying = true;
+  demoPaused = false;
+  updateDemoButtons();
+  $("demo-status").textContent = `🔊 示範播放中（${currentSegment ? currentSegment.title : "完整故事"}・${rate}×）— 跟著紫色亮字慢慢唸看看。開場的號碼示範用 one 代替，你自己那句要換成你的號碼喔。`;
+
+  sentences.forEach((s, i) => {
+    const utt = new SpeechSynthesisUtterance(s.speech);
+    utt.lang = voice?.lang || "en-US";
+    if (voice) utt.voice = voice;
+    utt.rate = rate;
+    utt.pitch = 1;
+    utt.onstart = () => { if (run === demoRunId) applyDemoHighlight(i, sentences); };
+    utt.onend = () => {
+      if (run === demoRunId && i === sentences.length - 1) {
+        finishDemo("✅ 示範播完了。換你按紅色「開始練習」錄音，錄完記得按綠色「保存」喔！");
+      }
+    };
+    utt.onerror = (e) => {
+      if (run === demoRunId && i === sentences.length - 1 && e.error !== "interrupted" && e.error !== "canceled") {
+        finishDemo("⚠️ 示範播放中斷了，換個瀏覽器（建議 Chrome）再試，或直接看提詞機自己念念看。");
+      }
+    };
+    window.speechSynthesis.speak(utt);
+  });
+
+  // 備用亮字排程：有些瀏覽器（尤其無頭/省電模式）不會觸發 onstart，
+  // 依每句字數與語速估計每句秒數先亮字；真實瀏覽器的 onstart 觸發時會再校正一次。
+  let delayMs = 350;
+  sentences.forEach((s, i) => {
+    const words = Math.max(1, s.speech.split(/\s+/).filter(Boolean).length);
+    const durMs = Math.max(900, (words * 400) / rate + 250);
+    const timer = setTimeout(() => {
+      if (run === demoRunId && demoPlaying && !demoPaused) applyDemoHighlight(i, sentences);
+    }, delayMs);
+    demoTimers.push(timer);
+    delayMs += durMs;
+  });
+  const endTimer = setTimeout(() => {
+    if (run === demoRunId && demoPlaying) {
+      finishDemo("✅ 示範播完了。換你按紅色「開始練習」錄音，錄完記得按綠色「保存」喔！");
+    }
+  }, delayMs + 1200);
+  demoTimers.push(endTimer);
+}
+
+function toggleDemoPause() {
+  if (!("speechSynthesis" in window) || !demoPlaying) return;
+  if (demoPaused) { window.speechSynthesis.resume(); demoPaused = false; }
+  else {
+    window.speechSynthesis.pause(); demoPaused = true;
+    demoTimers.forEach(clearTimeout); demoTimers = []; // 暫停時停掉備用亮字排程，繼續後靠瀏覽器事件推進
+  }
+  updateDemoButtons();
+}
+
+function stopDemo(statusText) {
+  demoTimers.forEach(clearTimeout);
+  demoTimers = [];
+  demoRunId++;
+  try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
+  demoPlaying = false;
+  demoPaused = false;
+  updateDemoButtons();
+  clearDemoHighlight();
+  if (statusText) $("demo-status").textContent = statusText;
+}
+
+// 錄完沒保存的醒目提醒（學生最常忘記按保存）
+function setSaveAttention(on) {
+  $("btn-save-practice")?.classList.toggle("attention", on);
+  if (on) show($("save-reminder")); else hide($("save-reminder"));
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -622,6 +825,8 @@ async function toggleRecord() {
   hide($("preview-audio"));
   $("story-select").disabled = true;
   $("segment-select").disabled = true;
+  stopDemo(""); // 開始錄音前先停掉示範，避免自己的聲音跟示範混在一起
+  setSaveAttention(false);
 
   try {
   let mimeType = "";
@@ -687,6 +892,7 @@ function onRecordingStopped() {
   recordSeconds = Math.max(1, Math.round((Date.now() - recordStartedAt) / 1000));
   $("record-timer").textContent = fmtClock(recordSeconds);
   setRecording(blob, ext, "record");
+  setSaveAttention(true);
   showLiveFeedback();
   updateLiveBadges();
   updateSpeechBadge();
@@ -708,6 +914,7 @@ function onUploadFile(file) {
   const ext = (file.name.split(".").pop() || "webm").toLowerCase().replace(/[^a-z0-9]/g, "") || "webm";
   setRecording(file, ext === "mp4" ? "m4a" : ext, "upload");
   $("file-name").textContent = `已上傳：${file.name}（保存時將以 AI 逐字分析）`;
+  setSaveAttention(true);
   // 讀時長
   const probe = new Audio();
   probe.preload = "metadata";
@@ -1061,6 +1268,7 @@ async function savePractice() {
   if (mode === "teacher") teacherLogsCache = allLogs;
 
   savedCurrentAttempt = true;
+  setSaveAttention(false);
   btn.disabled = true;
   btn.textContent = "✅ 已保存！再練一次請重新錄音";
   statusEl.classList.add("ok");
